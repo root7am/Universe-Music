@@ -6,13 +6,14 @@ const mongoose = require('mongoose');
 const app = express();
 const PORT = process.env.PORT || 4000;
 
-const MONGO_URI = process.env.MONGO_URI || "ton_lien_ici";
-mongoose.connect(MONGO_URI).then(() => console.log("🍃 Universe DB Connected"));
+// Connexion à MongoDB (Utilise la variable d'environnement de Render)
+const MONGO_URI = process.env.MONGO_URI || "mongodb+srv://admin:root@aerochat.aklpqjz.mongodb.net/universe?retryWrites=true&w=majority";
+mongoose.connect(MONGO_URI).then(() => console.log("🍃 Universe Cloud DB Connected"));
 
-// --- MODÈLES (On ajoute 'owner') ---
+// --- MODÈLES AVEC CHAMP 'OWNER' ---
 const Favorite = mongoose.model('Favorite', {
     videoId: String, title: String, artist: String, thumbnail: String, duration: String,
-    owner: String // Nouveau : pour séparer les comptes
+    owner: String // Identifiant de l'utilisateur
 });
 
 const History = mongoose.model('History', {
@@ -23,19 +24,22 @@ const History = mongoose.model('History', {
 app.use(express.json());
 app.use(express.static(__dirname));
 
-// --- ROUTES ---
-
-// Recherche
+// API : Recherche
 app.get('/api/search/:query', async (req, res) => {
-    const ytResult = await yts(req.params.query + " official audio");
-    const videos = ytResult.videos.filter(v => v.seconds < 540).slice(0, 15);
-    res.json(videos.map(v => ({
-        videoId: v.videoId, title: v.title.replace(/official|video|audio|clip|lyric/gi, '').trim(),
-        artist: v.author.name, thumbnail: v.thumbnail, duration: v.timestamp
-    })));
+    try {
+        const ytResult = await yts(req.params.query + " official audio");
+        const videos = ytResult.videos.filter(v => v.seconds < 540).slice(0, 15);
+        res.json(videos.map(v => ({
+            videoId: v.videoId,
+            title: v.title.replace(/official|video|audio|clip|lyric/gi, '').trim(),
+            artist: v.author.name,
+            thumbnail: v.thumbnail,
+            duration: v.timestamp
+        })));
+    } catch (err) { res.status(500).send(err); }
 });
 
-// Favoris (Filtrés par owner)
+// API : Favoris (Filtrés par utilisateur)
 app.get('/api/library/:owner', async (req, res) => {
     res.json(await Favorite.find({ owner: req.params.owner }));
 });
@@ -52,7 +56,7 @@ app.delete('/api/library/remove/:videoId/:owner', async (req, res) => {
     res.json({ success: true });
 });
 
-// Historique (Filtré par owner)
+// API : Historique (Filtré par utilisateur)
 app.get('/api/history/:owner', async (req, res) => {
     res.json(await History.find({ owner: req.params.owner }).sort({ listenedAt: -1 }));
 });
